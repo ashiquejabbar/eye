@@ -1,32 +1,35 @@
 import os
 import logging
 import numpy as np
-from flask import Flask, render_template, request
+from flask import Flask, Blueprint, render_template, request, url_for
 from tensorflow.keras.models import load_model
 from tensorflow.keras.preprocessing import image
 
 # Set up logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
-app = Flask(__name__)
+# Create Blueprint with /eyedetection prefix
+eye_bp = Blueprint('eye', __name__,
+                   template_folder='templates',
+                   static_folder='static',
+                   static_url_path='/static')
 
 # Load Model
-MODEL_PATH = "models/eye_disease_model.h5"
+MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models", "eye_disease_model.h5")
 logging.info(f"Loading model from {MODEL_PATH}...")
 model = load_model(MODEL_PATH)
 logging.info("Model loaded successfully!")
 CATEGORIES = ["Cataract", "Diabetic Retinopathy", "Glaucoma", "Normal"]
-UPLOAD_FOLDER = "static/uploads"
+UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "uploads")
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
-app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
 
-@app.route("/", methods=["GET", "POST"])
+@eye_bp.route("/", methods=["GET", "POST"])
 def index():
     if request.method == "POST":
         file = request.files["file"]
         if file:
-            filepath = os.path.join(app.config["UPLOAD_FOLDER"], file.filename)
+            filepath = os.path.join(UPLOAD_FOLDER, file.filename)
             file.save(filepath)
 
             # Process Image
@@ -40,9 +43,15 @@ def index():
 
             logging.info(f"Prediction: {result}")
 
-            return render_template("result.html", result=result, img_path=filepath)
+            img_url = url_for('eye.static', filename='uploads/' + file.filename)
+            return render_template("result.html", result=result, img_path=img_url)
 
     return render_template("index.html")
+
+
+app = Flask(__name__)
+app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
+app.register_blueprint(eye_bp, url_prefix='/eyedetection')
 
 if __name__ == "__main__":
     logging.info("Starting Flask app...")
